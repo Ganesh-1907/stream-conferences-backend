@@ -113,6 +113,7 @@ export async function listConferences(req, res) {
                 subdomain: parent.subdomain,
                 slug: parent.slug,
                 venue: content.venue || parent.venue,
+                visibility: parent.visibility === 'public' ? 'public' : 'private',
                 cohortId: cohort._id.toString(),
                 cohortCode: cohort.cohortId,
                 isCohort: true,
@@ -140,6 +141,7 @@ export async function listConferences(req, res) {
                 subdomain: parent.subdomain,
                 slug: parent.slug,
                 venue: parent.venue,
+                visibility: parent.visibility === 'public' ? 'public' : 'private',
                 registrationLink: registrationLink(parent),
               });
             } else {
@@ -164,6 +166,7 @@ export async function listConferences(req, res) {
               subdomain: parent.subdomain,
               slug: parent.slug,
               venue: parent.venue,
+              visibility: parent.visibility === 'public' ? 'public' : 'private',
               registrationLink: registrationLink(parent),
             });
           } else {
@@ -239,7 +242,7 @@ export async function createConference(req, res) {
     subdomain, venue, assignedMentor, venueAddress, venueMapUrl,
     itinerary, speakers, program, faqs, sponsors, exhibitors, guidelines, scientificProgramUrl, termsAndConditions, venueDetails,
     organizingCommittee, partners, mediaPartners, welcomeBannerTitle, welcomeBannerDescription, socialLinks,
-    gtmCode, gaCode, mcCode, metaTitle, metaDescription, shortTitle, visibility
+    gtmCode, gaCode, mcCode, metaTitle, metaDescription, pageMetaTitles, shortTitle, visibility
   } = req.body;
   try {
     if (!title) {
@@ -332,6 +335,7 @@ export async function createConference(req, res) {
       mcCode: mcCode || '',
       metaTitle: metaTitle || '',
       metaDescription: metaDescription || '',
+      pageMetaTitles: pageMetaTitles && typeof pageMetaTitles === 'object' ? pageMetaTitles : {},
       announcedBy: username
     });
     try {
@@ -372,7 +376,7 @@ export async function updateConference(req, res) {
     subdomain, venue, assignedMentor, venueAddress, venueMapUrl,
     itinerary, speakers, program, faqs, sponsors, exhibitors, guidelines, scientificProgramUrl, termsAndConditions, venueDetails,
     organizingCommittee, partners, mediaPartners, welcomeBannerTitle, welcomeBannerDescription, socialLinks,
-    gtmCode, gaCode, mcCode, metaTitle, metaDescription, shortTitle, visibility
+    gtmCode, gaCode, mcCode, metaTitle, metaDescription, pageMetaTitles, shortTitle, visibility
   } = body;
   try {
     const item = await Conference.findById(id);
@@ -469,6 +473,7 @@ export async function updateConference(req, res) {
     if (mcCode !== undefined) item.mcCode = mcCode;
     if (metaTitle !== undefined) item.metaTitle = metaTitle;
     if (metaDescription !== undefined) item.metaDescription = metaDescription;
+    if (pageMetaTitles !== undefined) { item.pageMetaTitles = pageMetaTitles && typeof pageMetaTitles === 'object' ? pageMetaTitles : {}; item.markModified('pageMetaTitles'); }
     if (itinerary !== undefined) item.itinerary = Array.isArray(itinerary) ? itinerary : [];
     if (speakers !== undefined) item.speakers = Array.isArray(speakers) ? speakers : [];
     if (program !== undefined) item.program = Array.isArray(program) ? program : [];

@@ -6,6 +6,10 @@ import { getUserContext } from '../middleware/auth.js';
 
 const ADMIN_BASE = process.env.ADMIN_BASE || 'http://localhost:5175';
 
+// Request-body values must be plain non-empty strings. Objects/arrays (e.g. {"$ne": null}) would
+// otherwise be passed into Mongo queries as operators and match accounts the caller knows nothing about.
+const isText = (value) => typeof value === 'string' && value.length > 0;
+
 export async function login(req, res) {
   const { username, password } = req.body;
   try {
@@ -41,7 +45,7 @@ export async function forgotPassword(req, res) {
   const { username, email } = req.body;
   const identifier = username || email;
   try {
-    if (!identifier) {
+    if (!isText(identifier)) {
       return res.status(400).json({ error: 'Username or email address is required' });
     }
 
@@ -120,7 +124,7 @@ export async function verifyOtp(req, res) {
   const { username, email, otp } = req.body;
   const identifier = username || email;
   try {
-    if (!identifier || !otp) {
+    if (!isText(identifier) || !(isText(otp) || typeof otp === 'number')) {
       return res.status(400).json({ error: 'Username/email and OTP code are required' });
     }
 
@@ -151,7 +155,7 @@ export async function verifyOtp(req, res) {
 export async function resetPassword(req, res) {
   const { token, otp, email, username, password } = req.body;
   try {
-    if (!password) {
+    if (!isText(password)) {
       return res.status(400).json({ error: 'New password is required' });
     }
     if (password.length < 6) {
@@ -162,7 +166,7 @@ export async function resetPassword(req, res) {
 
     if (otp) {
       const identifier = username || email;
-      if (!identifier) {
+      if (!isText(identifier)) {
         return res.status(400).json({ error: 'Username or email is required with OTP' });
       }
       user = await User.findOne({
@@ -172,7 +176,7 @@ export async function resetPassword(req, res) {
       if (!user || !user.resetOtpExpiry || user.resetOtpExpiry.getTime() < Date.now()) {
         return res.status(400).json({ error: 'Invalid or expired OTP code' });
       }
-    } else if (token) {
+    } else if (isText(token)) {
       user = await User.findOne({ resetToken: token });
       if (!user || !user.resetTokenExpiry || user.resetTokenExpiry.getTime() < Date.now()) {
         return res.status(400).json({ error: 'Reset link is invalid or has expired' });
@@ -271,10 +275,13 @@ export async function registerMentor(req, res) {
 
 export async function changePassword(req, res) {
   const { username } = getUserContext(req);
-  const { newPassword } = req.body;
+  const { newPassword, currentPassword } = req.body;
   try {
     if (!username) {
       return res.status(401).json({ error: 'Unauthorized: username context missing in headers' });
+    }
+    if (!currentPassword) {
+      return res.status(400).json({ error: 'Current password is required' });
     }
     if (!newPassword || newPassword.length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters long' });
@@ -283,12 +290,47 @@ export async function changePassword(req, res) {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
+    if (user.password !== currentPassword) {
+      return res.status(400).json({ error: 'Current password is incorrect' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ error: 'New password must be different from the current password' });
+    }
     user.password = newPassword;
     user.isTempPassword = false;
     await user.save();
     res.json({ success: true, message: 'Password changed successfully' });
   } catch (error) {
     console.error('Change password error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+// Returns the basic profile (name, email, phone, role) of the logged-in user.
+// Mentors keep their name/phone on their MentorProfile; admins have neither stored.
+export async function getMe(req, res) {
+  const { username } = getUserContext(req);
+  try {
+    const user = await User.findOne({ username }).lean();
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    let name = user.username;
+    let phone = '';
+    if (user.role === 'mentor') {
+      const profile = await MentorProfile.findOne({ username: user.username }).lean();
+      if (profile?.fullName) name = profile.fullName;
+      if (profile?.phone) phone = profile.phone;
+    }
+    res.json({
+      username: user.username,
+      email: user.email || '',
+      role: user.role,
+      name,
+      phone
+    });
+  } catch (error) {
+    console.error('Get me error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 }

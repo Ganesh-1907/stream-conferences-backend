@@ -67,6 +67,11 @@ const cityAttractionSchema = new mongoose.Schema({
   link: { type: String, default: '' }
 }, { _id: false });
 
+const importantDateSchema = new mongoose.Schema({
+  label: { type: String, default: '' },
+  date: { type: Date, default: null }
+}, { _id: false });
+
 const organizingCommitteeMemberSchema = new mongoose.Schema({
   name: { type: String, default: '' },
   image: { type: String, default: '' },
@@ -164,7 +169,8 @@ const conferenceSchema = new mongoose.Schema({
     cityAttractions: { type: [cityAttractionSchema], default: [] },
     description: { type: String },
     images: { type: [String], default: [] },
-    moreInfo: { type: String }
+    moreInfo: { type: String },
+    importantDates: { type: [importantDateSchema], default: [] }
   },
   welcomeBannerTitle: { type: String, default: '' },
   welcomeBannerDescription: { type: String, default: '' },
@@ -172,7 +178,8 @@ const conferenceSchema = new mongoose.Schema({
   gaCode: { type: String, default: '' },
   mcCode: { type: String, default: '' },
   metaTitle: { type: String, default: '' },
-  metaDescription: { type: String, default: '' }
+  metaDescription: { type: String, default: '' },
+  pageMetaTitles: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { toJSON: { virtuals: true }, toObject: { virtuals: true } });
 
 // Auto-generate C-prefix sequential eventId if not provided

@@ -15,6 +15,7 @@ export async function connectDB() {
     await migrateEventDates();
     await migrateEventSites();
     await migrateCourseCohorts();
+    await migrateVisibility();
   } catch (error) {
     console.error('[Database] Connection error:', error);
     process.exit(1);
@@ -67,6 +68,24 @@ async function migrateEventSites() {
     if (confs.length) console.log(`[Database] Backfilled subdomain for ${confs.length} conference(s)`);
   } catch (err) {
     console.error('[Database] event site migration failed:', err);
+  }
+}
+
+// Backfill the visibility field for legacy conferences seeded before the field existed.
+// The schema default is 'private'; these docs have no field at all, which made the
+// admin list, mentor list, and public site disagree. Idempotent.
+async function migrateVisibility() {
+  try {
+    const confs = await Conference.find({ visibility: { $exists: false } });
+    for (const c of confs) {
+      c.visibility = 'private';
+      await c.save();
+    }
+    if (confs.length) {
+      console.log(`[Database] Backfilled visibility='private' for ${confs.length} conference(s)`);
+    }
+  } catch (err) {
+    console.error('[Database] visibility migration failed:', err);
   }
 }
 
