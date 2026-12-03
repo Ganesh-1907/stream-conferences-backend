@@ -14,7 +14,7 @@ const CONTENT_FIELDS = [
   'partners', 'mediaPartners', 'guidelines', 'scientificProgramUrl', 'termsAndConditions', 'organizingCommittee', 'venueDetails',
   'globalAddons', 'globalAddonTitle', 'accommodationFees', 'feeLevels',
   'subjectImageUrl', 'welcomeBannerTitle', 'welcomeBannerDescription', 'socialLinks',
-  'themeColor', 'heroThemeColor', 'colorTheme', 'gtmCode', 'gaCode', 'mcCode', 'metaTitle', 'metaDescription', 'pageMetaTitles',
+  'themeColor', 'heroThemeColor', 'colorTheme', 'gtmCode', 'gaCode', 'mcCode', 'metaTitle', 'metaDescription', 'pageMetaTitles', 'pageMeta',
   'about', 'terms', 'privacy', 'registerSteps', 'brochure',
   'shortTitle', 'primaryColor'
 ];

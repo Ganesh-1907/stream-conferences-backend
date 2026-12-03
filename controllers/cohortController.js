@@ -119,6 +119,7 @@ export function createCohortForCourse(courseType) {
         'faqs', 'sponsors', 'exhibitors', 'partners', 'mediaPartners', 'guidelines',
         'scientificProgramUrl', 'termsAndConditions', 'organizingCommittee', 'venueDetails',
         'welcomeBannerTitle', 'welcomeBannerDescription', 'gtmCode', 'gaCode', 'mcCode',
+        'metaTitle', 'metaDescription', 'pageMetaTitles', 'pageMeta',
         'globalAddons', 'globalAddonTitle', 'accommodationFees', 'feeLevels',
         'colorTheme', 'about', 'terms', 'privacy', 'registerSteps', 'brochure',
         'shortTitle', 'primaryColor'

@@ -179,7 +179,8 @@ const conferenceSchema = new mongoose.Schema({
   mcCode: { type: String, default: '' },
   metaTitle: { type: String, default: '' },
   metaDescription: { type: String, default: '' },
-  pageMetaTitles: { type: mongoose.Schema.Types.Mixed, default: {} }
+  pageMetaTitles: { type: mongoose.Schema.Types.Mixed, default: {} },
+  pageMeta: { type: mongoose.Schema.Types.Mixed, default: {} }
 }, { toJSON: { virtuals: true }, toObject: { virtuals: true } });
 
 // Auto-generate C-prefix sequential eventId if not provided
