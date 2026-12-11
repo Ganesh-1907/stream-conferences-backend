@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import { connectDB } from './db.js';
 import apiRouter from './routes/index.js';
 import { initSocket } from './services/chatSocket.js';
+import { buildContentDisposition } from './services/downloadName.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -18,12 +19,26 @@ app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ limit: '25mb', extended: true }));
 
-// Serve uploaded files (brochure / banner / logo)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve uploaded files (brochure / banner / logo). An optional ?name= query
+// makes the browser save the file under a readable name (see downloadName.js).
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res, filePath) => {
+    const disposition = buildContentDisposition(res.req?.query?.name, path.basename(filePath));
+    if (disposition) res.setHeader('Content-Disposition', disposition);
+  }
+}));
 
 // Request logging middleware
 app.use((req, res, next) => {
   console.log(`[HTTP] ${req.method} ${req.path}`);
+  next();
+});
+
+// API responses are live data (and some differ per logged-in role), so they must never be
+// served from a browser, proxy or CDN cache. Uploaded files set their own long-lived header
+// in routes/fileRoutes.js, which overrides this default.
+app.use('/api', (req, res, next) => {
+  if (!req.path.startsWith('/files/')) res.setHeader('Cache-Control', 'no-store');
   next();
 });
 

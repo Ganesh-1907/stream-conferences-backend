@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { r2Enabled, getFromR2 } from '../services/r2.js';
+import { buildContentDisposition } from '../services/downloadName.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -17,10 +18,14 @@ router.get('/:key', async (req, res) => {
   if (key.includes('..') || key.includes('/') || key.includes('\\')) {
     return res.status(400).json({ error: 'Invalid key' });
   }
+  // Optional ?name=<short-name>-brochure so downloads get a readable filename
+  // instead of the random storage key.
+  const disposition = buildContentDisposition(req.query.name, key);
   try {
     if (r2Enabled) {
       const obj = await getFromR2(key);
       const body = await obj.Body.transformToByteArray();
+      if (disposition) res.setHeader('Content-Disposition', disposition);
       res.setHeader('Content-Type', obj.ContentType || 'application/octet-stream');
       res.setHeader('Content-Length', obj.ContentLength ?? body.length);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -31,6 +36,7 @@ router.get('/:key', async (req, res) => {
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ error: 'File not found' });
     }
+    if (disposition) res.setHeader('Content-Disposition', disposition);
     return res.sendFile(filePath);
   } catch (error) {
     if (error && error.name === 'NoSuchKey') {
