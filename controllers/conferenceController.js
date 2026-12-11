@@ -17,6 +17,15 @@ const SUBDOMAIN_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
 const normalizePartners = (arr) => (Array.isArray(arr) ? arr.map((p) => ({ title: p.title || p.name || '', name: p.name || p.title || '', logo: p.logo || '', order: p.order || 0 })) : []);
 
+// A banner link is either a path on the event site ("/register") or a full http(s) URL; anything else is dropped.
+function cleanBannerLinks(arr) {
+  if (!Array.isArray(arr)) return [];
+  return arr.map((v) => {
+    const t = typeof v === 'string' ? v.trim() : '';
+    return /^\/(?!\/)\S*$/.test(t) || /^https?:\/\/\S+$/i.test(t) ? t : '';
+  });
+}
+
 function canAccess(item, username) {
   return item.announcedBy === username || item.assignedMentor === username;
 }
@@ -235,11 +244,11 @@ export async function getConference(req, res) {
 }
 
 export async function createConference(req, res) {
-  const { username } = getUserContext(req);
+  const { role, username } = getUserContext(req);
   const {
     title, description, theme, themeColor, heroThemeColor, day, month, location, eventDate, startDate, endDate, slug,
-    startTime, endTime, brochureUrl, bannerUrl, logoUrl, subjectImageUrl, headerBanners, fees, accommodationFees, globalAddonTitle, globalAddons, tracks, organizerContact,
-    subdomain, venue, assignedMentor, venueAddress, venueMapUrl,
+    startTime, endTime, brochureUrl, bannerUrl, logoUrl, subjectImageUrl, headerBanners, headerBannerLinks, fees, accommodationFees, globalAddonTitle, globalAddons, tracks, organizerContact,
+    subdomain, venue, assignedMentor, venueAddress, venueMapUrl, country,
     itinerary, speakers, program, faqs, sponsors, exhibitors, guidelines, scientificProgramUrl, termsAndConditions, venueDetails,
     organizingCommittee, partners, mediaPartners, welcomeBannerTitle, welcomeBannerDescription, socialLinks,
     gtmCode, gaCode, mcCode, metaTitle, metaDescription, pageMetaTitles, pageMeta, shortTitle, visibility
@@ -295,11 +304,13 @@ export async function createConference(req, res) {
       venue: venue || '',
       venueAddress: venueAddress || '',
       venueMapUrl: venueMapUrl || '',
+      country: typeof country === 'string' ? country.trim() : '',
       eventDate: start,
       startDate: start,
       endDate: end,
       subdomain: resolvedSubdomain,
-      assignedMentor: assignedMentor || null,
+      // Only admins choose the mentor for a conference; a mentor can at most assign themselves.
+      assignedMentor: role === 'admin' ? (assignedMentor || null) : (assignedMentor && assignedMentor === username ? username : null),
       slug: slug || generateSlug(title, 'conf'),
       startTime: startTime || '',
       endTime: endTime || '',
@@ -308,6 +319,7 @@ export async function createConference(req, res) {
       logoUrl: logoUrl || '',
       subjectImageUrl: subjectImageUrl || '',
       headerBanners: Array.isArray(headerBanners) ? headerBanners : [],
+      headerBannerLinks: cleanBannerLinks(headerBannerLinks),
       fees: Array.isArray(fees) ? fees : [],
       globalAddonTitle: globalAddonTitle || (initialAddons[0]?.title ?? ''),
       globalAddons: initialAddons,
@@ -373,8 +385,8 @@ export async function updateConference(req, res) {
   }
   const {
     title, description, theme, themeColor, heroThemeColor, day, month, location, eventDate, startDate, endDate, slug,
-    startTime, endTime, brochureUrl, bannerUrl, logoUrl, subjectImageUrl, headerBanners, fees, accommodationFees, globalAddonTitle, globalAddons, tracks, organizerContact,
-    subdomain, venue, assignedMentor, venueAddress, venueMapUrl,
+    startTime, endTime, brochureUrl, bannerUrl, logoUrl, subjectImageUrl, headerBanners, headerBannerLinks, fees, accommodationFees, globalAddonTitle, globalAddons, tracks, organizerContact,
+    subdomain, venue, assignedMentor, venueAddress, venueMapUrl, country,
     itinerary, speakers, program, faqs, sponsors, exhibitors, guidelines, scientificProgramUrl, termsAndConditions, venueDetails,
     organizingCommittee, partners, mediaPartners, welcomeBannerTitle, welcomeBannerDescription, socialLinks,
     gtmCode, gaCode, mcCode, metaTitle, metaDescription, pageMetaTitles, pageMeta, shortTitle, visibility
@@ -441,7 +453,13 @@ export async function updateConference(req, res) {
         item.subdomain = cleaned;
       }
     }
-    if (assignedMentor !== undefined) item.assignedMentor = assignedMentor || null;
+    if (country !== undefined) item.country = typeof country === 'string' ? country.trim() : '';
+    if (assignedMentor !== undefined) {
+      if (role !== 'admin' && (assignedMentor || null) !== (item.assignedMentor || null)) {
+        return res.status(403).json({ error: 'Forbidden: Only administrators can change the assigned mentor' });
+      }
+      item.assignedMentor = assignedMentor || null;
+    }
     if (slug !== undefined && slug !== null && slug !== '') item.slug = slug;
     if (startTime !== undefined) item.startTime = startTime;
     if (endTime !== undefined) item.endTime = endTime;
@@ -450,6 +468,7 @@ export async function updateConference(req, res) {
     if (logoUrl !== undefined) item.logoUrl = logoUrl;
     if (subjectImageUrl !== undefined) item.subjectImageUrl = subjectImageUrl;
     if (headerBanners !== undefined) item.headerBanners = Array.isArray(headerBanners) ? headerBanners : [];
+    if (headerBannerLinks !== undefined) item.headerBannerLinks = cleanBannerLinks(headerBannerLinks);
     if (fees !== undefined) { item.fees = Array.isArray(fees) ? fees : []; item.markModified('fees'); }
     if (globalAddons !== undefined) {
       item.globalAddons = Array.isArray(globalAddons) ? globalAddons : [];

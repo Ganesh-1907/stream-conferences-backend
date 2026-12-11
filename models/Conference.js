@@ -116,15 +116,19 @@ const conferenceSchema = new mongoose.Schema({
   logoUrl: { type: String },
   subjectImageUrl: { type: String, default: '' },
   headerBanners: { type: [String], default: [] },
+  // Click-through target per banner (same index as headerBanners): '' = home page, '/register' = page on this site, or a full https URL.
+  headerBannerLinks: { type: [String], default: [] },
   fees: { type: mongoose.Schema.Types.Mixed, default: [] },
   globalAddonTitle: { type: String, default: '' },
   globalAddons: { type: mongoose.Schema.Types.Mixed, default: [] },
   accommodationFees: { type: mongoose.Schema.Types.Mixed, default: [] },
   tracks: { type: [trackSchema], default: [] },
+  country: { type: String, default: '' },
   organizerContact: {
     name: { type: String },
     email: { type: String },
     phone: { type: String },
+    country: { type: String },
     website: { type: String },
     address: { type: String }
   },

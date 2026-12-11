@@ -46,15 +46,15 @@ export function generateRegistrationPDF({ registration, order, event }) {
 
     // Header line
     doc.rect(0, 0, doc.page.width, 80).fill(ACCENT);
-    doc.fill('#ffffff').fontSize(22).font('Helvetica-Bold').text('Registration Confirmation', 50, 28, { align: 'center' });
-    doc.fontSize(11).font('Helvetica').text(eventTitle, 50, 56, { align: 'center' });
+    doc.fill('#ffffff').fontSize(22).font('Times-Bold').text('Registration Confirmation', 50, 28, { align: 'center' });
+    doc.fontSize(11).font('Times-Roman').text(eventTitle, 50, 56, { align: 'center' });
 
     let y = 105;
 
     // Event details section
-    doc.fill(TEXT).fontSize(13).font('Helvetica-Bold').text('Event Details', 50, y);
+    doc.fill(TEXT).fontSize(13).font('Times-Bold').text('Event Details', 50, y);
     y += 22;
-    doc.fontSize(10).font('Helvetica');
+    doc.fontSize(10).font('Times-Roman');
     const eventDetails = [
       ['Event', eventTitle],
       ['Date', endDate ? `${startDate} – ${endDate}` : startDate],
@@ -62,8 +62,8 @@ export function generateRegistrationPDF({ registration, order, event }) {
       venueAddress ? ['Venue', venueAddress] : null,
     ].filter(Boolean);
     for (const [label, value] of eventDetails) {
-      doc.fill(MUTED).font('Helvetica-Bold').text(`${label}:`, 50, y, { width: 90 });
-      doc.fill(TEXT).font('Helvetica').text(value, 145, y, { width: 350 });
+      doc.fill(MUTED).font('Times-Bold').text(`${label}:`, 50, y, { width: 90 });
+      doc.fill(TEXT).font('Times-Roman').text(value, 145, y, { width: 350 });
       y += 18;
     }
 
@@ -72,9 +72,9 @@ export function generateRegistrationPDF({ registration, order, event }) {
     y += 15;
 
     // Registration details section
-    doc.fill(TEXT).fontSize(13).font('Helvetica-Bold').text('Registration Details', 50, y);
+    doc.fill(TEXT).fontSize(13).font('Times-Bold').text('Registration Details', 50, y);
     y += 22;
-    doc.fontSize(10).font('Helvetica');
+    doc.fontSize(10).font('Times-Roman');
     const addonText = registration?.accommodation || (Array.isArray(registration?.addons) && registration.addons.length > 0 ? registration.addons.map(a => `${a.title || a.name || 'Add-on'}: ${a.level || a.levelTitle || a.title}`).join(', ') : null);
     const regDetails = [
       ['Name', registration?.name || '—'],
@@ -88,8 +88,8 @@ export function generateRegistrationPDF({ registration, order, event }) {
       ['Registered On', regDate],
     ].filter(Boolean);
     for (const [label, value] of regDetails) {
-      doc.fill(MUTED).font('Helvetica-Bold').text(`${label}:`, 50, y, { width: 110 });
-      doc.fill(TEXT).font('Helvetica').text(value, 165, y, { width: 330 });
+      doc.fill(MUTED).font('Times-Bold').text(`${label}:`, 50, y, { width: 110 });
+      doc.fill(TEXT).font('Times-Roman').text(value, 165, y, { width: 330 });
       y += 18;
     }
 
@@ -98,9 +98,9 @@ export function generateRegistrationPDF({ registration, order, event }) {
     y += 15;
 
     // Payment details section
-    doc.fill(TEXT).fontSize(13).font('Helvetica-Bold').text('Payment Details', 50, y);
+    doc.fill(TEXT).fontSize(13).font('Times-Bold').text('Payment Details', 50, y);
     y += 22;
-    doc.fontSize(10).font('Helvetica');
+    doc.fontSize(10).font('Times-Roman');
     const payDetails = [
       ['Amount Paid', amount],
       ['Payment ID', paymentId],
@@ -108,15 +108,15 @@ export function generateRegistrationPDF({ registration, order, event }) {
       ['Payment Status', order?.status === 'paid' ? 'Confirmed' : registration?.paymentStatus || 'Pending'],
     ];
     for (const [label, value] of payDetails) {
-      doc.fill(MUTED).font('Helvetica-Bold').text(`${label}:`, 50, y, { width: 110 });
-      doc.fill(TEXT).font('Helvetica').text(value, 165, y, { width: 330 });
+      doc.fill(MUTED).font('Times-Bold').text(`${label}:`, 50, y, { width: 110 });
+      doc.fill(TEXT).font('Times-Roman').text(value, 165, y, { width: 330 });
       y += 18;
     }
 
     // Footer
     const footerY = doc.page.height - 60;
     doc.moveTo(50, footerY - 10).lineTo(545, footerY - 10).strokeColor('#e2e8f0').lineWidth(0.5).stroke();
-    doc.fontSize(9).fill(MUTED).font('Helvetica')
+    doc.fontSize(9).fill(MUTED).font('Times-Roman')
       .text('This is a computer-generated registration confirmation. No signature is required.', 50, footerY, { align: 'center', width: 495 })
       .text(`Generated on ${formatDate(new Date())}`, 50, footerY + 14, { align: 'center', width: 495 });
 

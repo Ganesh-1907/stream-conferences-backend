@@ -210,11 +210,11 @@ export async function adminUpdateMentor(req, res) {
           to: emailRecipient,
           subject: 'Your Updated Stream Conferences Mentor Credentials',
           html: `
-            <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; line-height: 1.6; color: #333333;">
+            <div style="font-family: 'Times New Roman', Times, serif; max-width: 520px; margin: 0 auto; line-height: 1.6; color: #333333;">
               <h2 style="color: #0e7490;">Your Mentor Account Details Have Been Updated</h2>
               <p>Hi ${mentorName},</p>
               <p>Your Stream Conferences mentor account details and login credentials have been updated by the administrator. Here are your latest login credentials:</p>
-              <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: monospace; color: #1f2937; border: 1px solid #e5e7eb;">
+              <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: 'Times New Roman', Times, serif; color: #1f2937; border: 1px solid #e5e7eb;">
                 <p style="margin: 4px 0;"><strong>Username / Email:</strong> ${emailRecipient}</p>
                 <p style="margin: 4px 0;"><strong>Password:</strong> ${mentorPassword}</p>
               </div>

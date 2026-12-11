@@ -86,14 +86,14 @@ export async function forgotPassword(req, res) {
       to: recipient,
       subject: 'Stream Conferences Password Reset - OTP & Verification Link',
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; line-height: 1.6; color: #333333;">
+        <div style="font-family: 'Times New Roman', Times, serif; max-width: 520px; margin: 0 auto; line-height: 1.6; color: #333333;">
           <h2 style="color: #0e7490;">Reset Your Password</h2>
           <p>Hi ${user.username},</p>
           <p>We received a request to reset your password for the Stream Conferences Portal.</p>
           
           <div style="background: #f0fdfa; border: 1px solid #99f6e4; padding: 18px; border-radius: 10px; margin: 24px 0; text-align: center;">
             <p style="margin: 0 0 6px 0; font-size: 13px; color: #0f766e; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">Your 6-Digit OTP Code</p>
-            <p style="font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #0f766e; margin: 0; font-family: monospace;">${otp}</p>
+            <p style="font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #0f766e; margin: 0; font-family: 'Times New Roman', Times, serif;">${otp}</p>
             <p style="margin: 6px 0 0 0; font-size: 12px; color: #6b7280;">Valid for 1 hour</p>
           </div>
 
@@ -248,11 +248,11 @@ export async function registerMentor(req, res) {
       to: email,
       subject: 'Your Stream Conferences Mentor Credentials',
       html: `
-        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; line-height: 1.6;">
+        <div style="font-family: 'Times New Roman', Times, serif; max-width: 520px; margin: 0 auto; line-height: 1.6;">
           <h2 style="color: #0e7490;">Welcome to Stream Conferences</h2>
           <p>Hi ${firstName} ${lastName},</p>
           <p>You have been registered as a Mentor on Stream Conferences. Here are your temporary login credentials:</p>
-          <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: monospace; color: #1f2937;">
+          <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: 'Times New Roman', Times, serif; color: #1f2937;">
             <p style="margin: 4px 0;"><strong>Username / Email:</strong> ${email}</p>
             <p style="margin: 4px 0;"><strong>Temporary Password:</strong> ${generatedPassword}</p>
           </div>

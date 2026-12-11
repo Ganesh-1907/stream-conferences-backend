@@ -49,6 +49,7 @@ export function listCohortsForCourse(courseType) {
 export function createCohortForCourse(courseType) {
   return async (req, res) => {
     const { id } = req.params;
+    const ctx = getUserContext(req);
     const { year, batchNo, title, startDate, endDate, status, isCurrent, content, subdomain, assignedMentor } = req.body;
     try {
       const Model = COURSE_MODEL[courseType];
@@ -114,7 +115,7 @@ export function createCohortForCourse(courseType) {
       let extraContent = content ? { ...content } : {};
       const CONTENT_KEYS = [
         'description', 'theme', 'themeColor', 'heroThemeColor', 'location', 'venue', 'venueAddress', 'venueMapUrl',
-        'startTime', 'endTime', 'speaker', 'brochureUrl', 'bannerUrl', 'logoUrl', 'subjectImageUrl', 'headerBanners',
+        'startTime', 'endTime', 'speaker', 'brochureUrl', 'bannerUrl', 'logoUrl', 'subjectImageUrl', 'headerBanners', 'headerBannerLinks',
         'fees', 'tracks', 'organizerContact', 'socialLinks', 'itinerary', 'speakers', 'program',
         'faqs', 'sponsors', 'exhibitors', 'partners', 'mediaPartners', 'guidelines',
         'scientificProgramUrl', 'termsAndConditions', 'organizingCommittee', 'venueDetails',
@@ -142,7 +143,7 @@ export function createCohortForCourse(courseType) {
         status: status || 'upcoming',
         isCurrent: false,
         subdomain: resolvedSubdomain || undefined,
-        assignedMentor: assignedMentor || null,
+        assignedMentor: ctx.role === 'admin' ? (assignedMentor || null) : (assignedMentor && assignedMentor === ctx.username ? ctx.username : null),
         content: extraContent,
       });
 
@@ -230,7 +231,13 @@ export async function updateCohort(req, res) {
       }
       cohort.subdomain = resolved;
     }
-    if (assignedMentor !== undefined) cohort.assignedMentor = assignedMentor || null;
+    if (assignedMentor !== undefined) {
+      const ctx = getUserContext(req);
+      if (ctx.role !== 'admin' && (assignedMentor || null) !== (cohort.assignedMentor || null)) {
+        return res.status(403).json({ error: 'Forbidden: Only administrators can change the assigned mentor' });
+      }
+      cohort.assignedMentor = assignedMentor || null;
+    }
 
     let becomeCurrent = false;
     let unsetCurrent = false;

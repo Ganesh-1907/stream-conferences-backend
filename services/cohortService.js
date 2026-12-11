@@ -9,7 +9,7 @@ const COURSE_MODEL = {
 const CONTENT_FIELDS = [
   'description', 'theme', 'day', 'month', 'location', 'venue', 'venueAddress', 'venueMapUrl',
   'eventDate', 'startDate', 'endDate', 'startTime', 'endTime', 'speaker',
-  'brochureUrl', 'bannerUrl', 'logoUrl', 'headerBanners', 'fees', 'tracks',
+  'brochureUrl', 'bannerUrl', 'logoUrl', 'headerBanners', 'headerBannerLinks', 'fees', 'tracks',
   'organizerContact', 'itinerary', 'speakers', 'program', 'faqs', 'sponsors', 'exhibitors',
   'partners', 'mediaPartners', 'guidelines', 'scientificProgramUrl', 'termsAndConditions', 'organizingCommittee', 'venueDetails',
   'globalAddons', 'globalAddonTitle', 'accommodationFees', 'feeLevels',

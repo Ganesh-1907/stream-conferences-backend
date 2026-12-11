@@ -36,10 +36,10 @@ export function emailTemplate({ heading, body, event, preheader, footerText }) {
 
   const logoHtml = logoUrl
     ? `<img src="${logoUrl}" alt="${eventTitle}" style="max-height:60px; max-width:200px; object-fit:contain; margin-bottom:16px;" />`
-    : `<h1 style="margin:0; font-size:20px; color:${ACCENT}; font-family:Arial,sans-serif;">${eventTitle || 'Stream Conferences'}</h1>`;
+    : `<h1 style="margin:0; font-size:20px; color:${ACCENT}; font-family:'Times New Roman',Times,serif;">${eventTitle || 'Stream Conferences'}</h1>`;
 
   const eventMetaHtml = (dateRange || location)
-    ? `<div style="background:${BG}; border:1px solid ${BORDER}; border-radius:8px; padding:14px 18px; margin:18px 0; font-family:Arial,sans-serif; font-size:13px; color:${TEXT};">
+    ? `<div style="background:${BG}; border:1px solid ${BORDER}; border-radius:8px; padding:14px 18px; margin:18px 0; font-family:'Times New Roman',Times,serif; font-size:13px; color:${TEXT};">
         ${dateRange ? `<div style="margin-bottom:4px;"><strong style="color:${ACCENT};">Date:</strong> ${dateRange}</div>` : ''}
         ${location ? `<div><strong style="color:${ACCENT};">Location:</strong> ${location}</div>` : ''}
       </div>`
@@ -48,7 +48,7 @@ export function emailTemplate({ heading, body, event, preheader, footerText }) {
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8" /></head>
-<body style="margin:0; padding:0; background:#f1f5f9; font-family:Arial,Helvetica,sans-serif;">
+<body style="margin:0; padding:0; background:#f1f5f9; font-family:'Times New Roman',Times,serif;">
   ${preheader ? `<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">${preheader}</div>` : ''}
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9; padding:32px 16px;">
     <tr><td align="center">
@@ -59,14 +59,14 @@ export function emailTemplate({ heading, body, event, preheader, footerText }) {
         </td></tr>
         <!-- Body -->
         <tr><td style="padding:28px 32px;">
-          <h2 style="margin:0 0 14px; font-size:20px; color:${ACCENT}; font-family:Arial,sans-serif;">${heading}</h2>
-          <div style="font-size:15px; line-height:1.65; color:${TEXT}; font-family:Arial,sans-serif;">
+          <h2 style="margin:0 0 14px; font-size:20px; color:${ACCENT}; font-family:'Times New Roman',Times,serif;">${heading}</h2>
+          <div style="font-size:15px; line-height:1.65; color:${TEXT}; font-family:'Times New Roman',Times,serif;">
             ${body}
           </div>
           ${eventMetaHtml}
         </td></tr>
         <!-- Footer -->
-        <tr><td style="padding:18px 32px; background:${BG}; border-top:1px solid ${BORDER}; font-size:12px; color:${MUTED}; font-family:Arial,sans-serif; text-align:center; line-height:1.6;">
+        <tr><td style="padding:18px 32px; background:${BG}; border-top:1px solid ${BORDER}; font-size:12px; color:${MUTED}; font-family:'Times New Roman',Times,serif; text-align:center; line-height:1.6;">
           ${footerText || ''}
           ${contactEmail ? `<div>Email: ${contactEmail}${contactPhone ? ` | Phone: ${contactPhone}` : ''}</div>` : ''}
           ${website ? `<div><a href="${website}" style="color:${ACCENT}; text-decoration:none;">${website}</a></div>` : ''}
