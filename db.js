@@ -4,6 +4,7 @@ import { Conference } from './models/Conference.js';
 import { CourseCohort } from './models/CourseCohort.js';
 import { generateSlug, sanitizeSubdomain } from './services/slug.js';
 import { ensureInitialCohort } from './services/cohortService.js';
+import { hashPassword, isHashed } from './services/password.js';
 
 const MONGO_URI = process.env.DATABASE_URL || 'mongodb://localhost:27017/stream-conf';
 
@@ -11,6 +12,7 @@ export async function connectDB() {
   try {
     await mongoose.connect(MONGO_URI);
     console.log(`[Database] Connected to MongoDB at: ${MONGO_URI}`);
+    await hashLegacyPasswords();
     await seedUsers();
     await migrateEventDates();
     await migrateEventSites();
@@ -159,6 +161,23 @@ async function migrateCourseCohorts() {
     }
   } catch (err) {
     console.error('[Database] course cohort migration failed:', err);
+  }
+}
+
+// One-time conversion: replace any plain-text password with a hash. Safe to run on every start.
+async function hashLegacyPasswords() {
+  try {
+    const users = await User.find({}).select('_id password').lean();
+    let converted = 0;
+    for (const u of users) {
+      if (typeof u.password === 'string' && u.password && !isHashed(u.password)) {
+        await User.updateOne({ _id: u._id }, { $set: { password: await hashPassword(u.password) } });
+        converted += 1;
+      }
+    }
+    if (converted) console.log(`[Database] Hashed ${converted} plain-text password(s)`);
+  } catch (err) {
+    console.error('[Database] password hashing migration failed:', err);
   }
 }
 

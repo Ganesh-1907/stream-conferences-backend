@@ -3,6 +3,7 @@ import { User } from '../models/User.js';
 import { sendMail } from '../services/mail.js';
 import { MentorProfile } from '../models/MentorProfile.js';
 import { getUserContext } from '../middleware/auth.js';
+import { verifyPassword, hashPassword } from '../services/password.js';
 
 const ADMIN_BASE = process.env.ADMIN_BASE || 'http://localhost:5175';
 
@@ -19,8 +20,13 @@ export async function login(req, res) {
         { email: username }
       ]
     });
-    if (!user || user.password !== password) {
+    const check = user ? await verifyPassword(password, user.password) : { valid: false };
+    if (!user || !check.valid) {
       return res.status(401).json({ error: 'Invalid username or password' });
+    }
+    if (check.needsUpgrade) {
+      // Old plain-text password that just matched: replace it with a hash.
+      await User.updateOne({ _id: user._id }, { $set: { password: await hashPassword(password) } });
     }
     if (user.isActive === false) {
       return res.status(403).json({ error: 'Your account has been deactivated. Please contact the administrator.' });
@@ -290,7 +296,7 @@ export async function changePassword(req, res) {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    if (user.password !== currentPassword) {
+    if (!(await verifyPassword(currentPassword, user.password)).valid) {
       return res.status(400).json({ error: 'Current password is incorrect' });
     }
     if (newPassword === currentPassword) {
