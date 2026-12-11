@@ -8,7 +8,7 @@ export async function listMentors(req, res) {
   try {
     const [profiles, mentorUsers] = await Promise.all([
       MentorProfile.find().sort({ fullName: 1 }),
-      User.find({ role: 'mentor' }).select('username email isActive password').lean()
+      User.find({ role: 'mentor' }).select('username email isActive').lean()
     ]);
     
     const userMap = new Map(mentorUsers.map(u => [u.username, u]));
@@ -19,7 +19,6 @@ export async function listMentors(req, res) {
       return {
         ...profile.toJSON(),
         isActive: u.isActive !== false,
-        password: u.password || '',
       };
     });
 
@@ -32,7 +31,6 @@ export async function listMentors(req, res) {
           fullName: u.username,
           email: u.email || u.username,
           isActive: u.isActive !== false,
-          password: u.password || '',
           title: '',
           bio: '',
           avatar: '',
@@ -200,7 +198,9 @@ export async function adminUpdateMentor(req, res) {
 
     // Send email notification to mentor with updated credentials and link
     const emailRecipient = finalEmail || (user ? user.email : targetUsername);
-    const mentorPassword = user ? user.password : (password || '—');
+    // Passwords are never read back from the database; the email only carries a password the admin just set.
+    const newPasswordSet = Boolean(password);
+    const mentorPassword = newPasswordSet ? password : '';
     const mentorName = finalFullName || (profile ? profile.fullName : 'Mentor');
     const adminLink = process.env.ADMIN_BASE || 'http://localhost:5175';
 
@@ -216,7 +216,7 @@ export async function adminUpdateMentor(req, res) {
               <p>Your Stream Conferences mentor account details and login credentials have been updated by the administrator. Here are your latest login credentials:</p>
               <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: 'Times New Roman', Times, serif; color: #1f2937; border: 1px solid #e5e7eb;">
                 <p style="margin: 4px 0;"><strong>Username / Email:</strong> ${emailRecipient}</p>
-                <p style="margin: 4px 0;"><strong>Password:</strong> ${mentorPassword}</p>
+                ${newPasswordSet ? `<p style="margin: 4px 0;"><strong>Password:</strong> ${mentorPassword}</p>` : '<p style="margin: 4px 0;">Your password has not changed.</p>'}
               </div>
               <p>Please log in to the admin console using the link below to access your mentor dashboard:</p>
               <p style="margin: 28px 0;">
@@ -225,7 +225,7 @@ export async function adminUpdateMentor(req, res) {
               <p style="color: #666666; font-size: 13px;">If you did not request this update, please contact the administrator support team immediately.</p>
             </div>
           `,
-          text: `Hi ${mentorName},\n\nYour Stream Conferences mentor account details have been updated. Your username is ${emailRecipient} and password is ${mentorPassword}.\n\nAccess the Admin Panel here: ${adminLink}`
+          text: `Hi ${mentorName},\n\nYour Stream Conferences mentor account details have been updated. Your username is ${emailRecipient}${newPasswordSet ? ` and your new password is ${mentorPassword}` : ' (your password has not changed)'}.\n\nAccess the Admin Panel here: ${adminLink}`
         });
       } catch (mailError) {
         console.error('Failed to send updated credentials email to mentor:', mailError);
@@ -237,8 +237,7 @@ export async function adminUpdateMentor(req, res) {
       message: 'Mentor updated successfully! Updated credentials email sent.',
       mentor: {
         ...profile.toJSON(),
-        isActive: user ? user.isActive !== false : true,
-        password: user ? user.password : ''
+        isActive: user ? user.isActive !== false : true
       }
     });
   } catch (error) {
