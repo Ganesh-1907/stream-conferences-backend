@@ -1,5 +1,7 @@
 import { Abstract } from '../models/Abstract.js';
 import { Conference } from '../models/Conference.js';
+import { CourseCohort } from '../models/CourseCohort.js';
+import { getUserContext } from '../middleware/auth.js';
 import { r2Enabled, uploadToR2 } from '../services/r2.js';
 import { sendMail } from '../services/mail.js';
 import { resolveEventByRef } from '../services/eventResolver.js';
@@ -140,11 +142,31 @@ async function resolveFullEvent(abstract) {
   return Conference.findById(normalized.eventId).lean();
 }
 
+// Admins can review any abstract. Mentors can only review abstracts of conferences they
+// announced or are assigned to (or cohorts assigned to them).
+async function canReview(req, abstract) {
+  const { role, username } = getUserContext(req);
+  if (role === 'admin') return true;
+  if (role !== 'mentor' || !username) return false;
+  if (abstract.eventId) {
+    const event = await Conference.findById(abstract.eventId).select('announcedBy assignedMentor').lean().catch(() => null);
+    if (event && (event.announcedBy === username || event.assignedMentor === username)) return true;
+  }
+  if (abstract.cohortId) {
+    const cohort = await CourseCohort.findById(abstract.cohortId).select('assignedMentor').lean().catch(() => null);
+    if (cohort && cohort.assignedMentor === username) return true;
+  }
+  return false;
+}
+
 export async function approveAbstract(req, res) {
   const { id } = req.params;
   try {
     const abstract = await Abstract.findById(id);
     if (!abstract) return res.status(404).json({ error: 'Abstract not found' });
+    if (!(await canReview(req, abstract))) {
+      return res.status(403).json({ error: 'Forbidden: You can only review abstracts of your own conferences' });
+    }
 
     abstract.status = 'approved';
     abstract.rejectionReason = undefined;
@@ -188,6 +210,9 @@ export async function rejectAbstract(req, res) {
   try {
     const abstract = await Abstract.findById(id);
     if (!abstract) return res.status(404).json({ error: 'Abstract not found' });
+    if (!(await canReview(req, abstract))) {
+      return res.status(403).json({ error: 'Forbidden: You can only review abstracts of your own conferences' });
+    }
 
     abstract.status = 'rejected';
     abstract.rejectionReason = reason || undefined;

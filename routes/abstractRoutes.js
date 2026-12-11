@@ -6,7 +6,7 @@ import {
   approveAbstract,
   rejectAbstract
 } from '../controllers/abstractController.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, requireUser } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -27,7 +27,7 @@ router.post('/submit', (req, res, next) => {
     next();
   });
 }, submitAbstract);
-router.post('/:id/approve', requireAdmin, approveAbstract);
-router.post('/:id/reject', requireAdmin, rejectAbstract);
+router.post('/:id/approve', requireUser, approveAbstract);
+router.post('/:id/reject', requireUser, rejectAbstract);
 
 export default router;

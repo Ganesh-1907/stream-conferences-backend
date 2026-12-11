@@ -29,6 +29,6 @@ router.get('/:id/enquiries', requireUser, getConferenceEnquiries);
 router.post('/', requireUser, createConference);
 router.put('/:id', requireUser, updateConference);
 router.put('/:id/assign', requireAdmin, assignConferenceMentor);
-router.delete('/:id', requireUser, deleteConference);
+router.delete('/:id', requireAdmin, deleteConference);
 
 export default router;
