@@ -307,7 +307,7 @@ export async function changePassword(req, res) {
 }
 
 // Returns the basic profile (name, email, phone, role) of the logged-in user.
-// Mentors keep their name/phone on their MentorProfile; admins have neither stored.
+// Mentors keep their name/phone on their MentorProfile; admins keep them on the User document.
 export async function getMe(req, res) {
   const { username } = getUserContext(req);
   try {
@@ -315,12 +315,12 @@ export async function getMe(req, res) {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
-    let name = user.username;
-    let phone = '';
+    let name = user.name || user.username;
+    let phone = user.phone || '';
     if (user.role === 'mentor') {
       const profile = await MentorProfile.findOne({ username: user.username }).lean();
-      if (profile?.fullName) name = profile.fullName;
-      if (profile?.phone) phone = profile.phone;
+      name = profile?.fullName || user.name || user.username;
+      phone = profile?.phone || user.phone || '';
     }
     res.json({
       username: user.username,
@@ -331,6 +331,42 @@ export async function getMe(req, res) {
     });
   } catch (error) {
     console.error('Get me error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+// Lets the logged-in user edit their own name and mobile number. Email/username is never changed here.
+export async function updateMe(req, res) {
+  const { username } = getUserContext(req);
+  const { name, phone } = req.body || {};
+  try {
+    if (typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ error: 'Name is required' });
+    }
+    if (name.trim().length > 100) {
+      return res.status(400).json({ error: 'Name must be 100 characters or fewer' });
+    }
+    const cleanPhone = typeof phone === 'string' ? phone.trim() : '';
+    if (cleanPhone && !/^\+?[0-9\s()-]{6,20}$/.test(cleanPhone)) {
+      return res.status(400).json({ error: 'Enter a valid mobile number' });
+    }
+    const user = await User.findOne({ username });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    user.name = name.trim();
+    user.phone = cleanPhone;
+    await user.save();
+    if (user.role === 'mentor') {
+      await MentorProfile.findOneAndUpdate(
+        { username: user.username },
+        { $set: { fullName: user.name, phone: cleanPhone, updatedAt: new Date() }, $setOnInsert: { email: user.email || user.username } },
+        { upsert: true }
+      );
+    }
+    res.json({ success: true, name: user.name, phone: user.phone, email: user.email || '' });
+  } catch (error) {
+    console.error('Update me error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 }

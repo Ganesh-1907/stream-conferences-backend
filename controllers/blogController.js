@@ -1,5 +1,31 @@
 import { Blog } from '../models/Blog.js';
+import { User } from '../models/User.js';
+import { MentorProfile } from '../models/MentorProfile.js';
 import { getUserContext } from '../middleware/auth.js';
+
+const DEFAULT_AUTHOR = 'Stream Conferences';
+
+// announcedBy stores the login username (an email for mentors) and is used for ownership checks,
+// so it stays untouched. Public display uses the mentor's full name instead.
+async function withAuthorNames(blogs) {
+  const usernames = [...new Set(blogs.map((b) => b.announcedBy).filter(Boolean))];
+  const [profiles, users] = usernames.length
+    ? await Promise.all([
+        MentorProfile.find({ username: { $in: usernames } }).select('username fullName').lean(),
+        User.find({ username: { $in: usernames } }).select('username role name').lean(),
+      ])
+    : [[], []];
+  const names = new Map();
+  for (const u of users) {
+    // Admins show their profile name (falling back to their username, e.g. "admin").
+    if (u.role === 'admin') names.set(u.username, (u.name || u.username || '').trim());
+    else if (u.name) names.set(u.username, u.name.trim());
+  }
+  for (const p of profiles) {
+    if ((p.fullName || '').trim()) names.set(p.username, p.fullName.trim());
+  }
+  return blogs.map((b) => ({ ...b, authorName: names.get(b.announcedBy) || DEFAULT_AUTHOR }));
+}
 
 export async function listBlogs(req, res) {
   const { role, username } = getUserContext(req);
@@ -8,8 +34,8 @@ export async function listBlogs(req, res) {
     if (role === 'mentor' && username) {
       query = { announcedBy: username };
     }
-    const list = await Blog.find(query).sort({ createdAt: -1 });
-    res.json(list);
+    const list = await Blog.find(query).sort({ createdAt: -1 }).lean();
+    res.json(await withAuthorNames(list));
   } catch (error) {
     console.error('Fetch blogs error:', error);
     res.status(500).json({ error: 'Internal server error' });
