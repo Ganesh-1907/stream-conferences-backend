@@ -222,7 +222,7 @@ export async function markRead(req, res) {
     const session = await ChatSession.findByIdAndUpdate(
       sessionId,
       { unreadByAdmin: 0 },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!session) return res.status(404).json({ error: 'Session not found' });
     res.json(session);
@@ -247,7 +247,7 @@ export async function setSessionStatus(req, res) {
     const session = await ChatSession.findByIdAndUpdate(
       sessionId,
       { status },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!session) return res.status(404).json({ error: 'Session not found' });
     res.json(session);

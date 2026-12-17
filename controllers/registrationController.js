@@ -4,6 +4,7 @@ import { sendMail } from '../services/mail.js';
 import { resolveEventByRef } from '../services/eventResolver.js';
 import { registrationLink } from '../services/eventLink.js';
 import { emailTemplate } from '../services/emailTemplates.js';
+import { esc, isEmail } from '../services/html.js';
 
 async function resolveEvent(eventId, eventType) {
   if (!eventId) return null;
@@ -44,6 +45,9 @@ export async function registerParticipant(req, res) {
     const finalFullName = fullName || name;
     if (!finalFullName || !email || !institution || !country || !category) {
       return res.status(400).json({ error: 'Missing required registration fields' });
+    }
+    if (!isEmail(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
     }
 
     let event = null;
@@ -122,13 +126,13 @@ export async function registerParticipant(req, res) {
         }
         if (matchedPrices) {
           feeHtml = `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 18px; margin:18px 0;">
-            <strong style="color:#0e7490;">Fee for ${category}:</strong> $${matchedPrices.USD || 0} USD / £${matchedPrices.GBP || 0} GBP / €${matchedPrices.EUR || 0} EUR
+            <strong style="color:#0e7490;">Fee for ${esc(category)}:</strong> $${matchedPrices.USD || 0} USD / £${matchedPrices.GBP || 0} GBP / €${matchedPrices.EUR || 0} EUR
           </div>`;
         }
       } else {
         const matchedFee = fees.find((f) => f.type === category);
         feeHtml = `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 18px; margin:18px 0;">
-            <strong style="color:#0e7490;">Fee for ${category}:</strong> ${matchedFee ? `$${matchedFee.usd} USD / £${matchedFee.gbp} GBP / €${matchedFee.eur} EUR` : fees[0] ? `$${fees[0].usd} USD` : '—'}
+            <strong style="color:#0e7490;">Fee for ${esc(category)}:</strong> ${matchedFee ? `$${matchedFee.usd} USD / £${matchedFee.gbp} GBP / €${matchedFee.eur} EUR` : fees[0] ? `$${fees[0].usd} USD` : '—'}
           </div>`;
       }
     }
@@ -138,12 +142,12 @@ export async function registerParticipant(req, res) {
       addonHtml = `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 18px; margin:18px 0;">
         <strong style="color:#0e7490;">Selected Add-ons:</strong>
         <ul style="margin:8px 0 0 16px; padding:0; color:#334155;">
-          ${finalAddons.map(a => `<li>${a.title || a.name || 'Add-on'}: <strong>${a.level || a.levelTitle || a.title}</strong> (${currency || 'USD'} ${a.fee ?? a.price ?? 0})</li>`).join('')}
+          ${finalAddons.map(a => `<li>${esc(a.title || a.name || 'Add-on')}: <strong>${esc(a.level || a.levelTitle || a.title)}</strong> (${esc(currency || 'USD')} ${esc(a.fee ?? a.price ?? 0)})</li>`).join('')}
         </ul>
       </div>`;
     } else if (finalAddon) {
       addonHtml = `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 18px; margin:18px 0;">
-        <strong style="color:#0e7490;">Selected Add-on:</strong> ${finalAddon} ${finalAddonFee ? `(${currency || 'USD'} ${finalAddonFee})` : ''}
+        <strong style="color:#0e7490;">Selected Add-on:</strong> ${esc(finalAddon)} ${finalAddonFee ? `(${esc(currency || 'USD')} ${esc(finalAddonFee)})` : ''}
       </div>`;
     }
 
@@ -155,8 +159,8 @@ export async function registerParticipant(req, res) {
         event: fullEvent,
         preheader: `Your registration for ${event?.eventTitle || 'the event'} has been received.`,
         body: `
-          <p>Hi ${name},</p>
-          <p>We have received your registration for <strong>${event?.eventTitle || 'the event'}</strong> under the <strong>${category}</strong> category.</p>
+          <p>Hi ${esc(displayName)},</p>
+          <p>We have received your registration for <strong>${esc(event?.eventTitle || 'the event')}</strong> under the <strong>${esc(category)}</strong> category.</p>
           ${feeHtml}
           ${addonHtml}
           ${link ? `<p style="margin:24px 0;"><a href="${link}" style="display:inline-block; background:#0e7490; color:#ffffff; text-decoration:none; padding:12px 24px; border-radius:6px; font-weight:bold;">Complete Payment</a></p>` : `<p>Your registration has been recorded. Our support team will contact you with further details.</p>`}

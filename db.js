@@ -4,14 +4,17 @@ import { Conference } from './models/Conference.js';
 import { CourseCohort } from './models/CourseCohort.js';
 import { generateSlug, sanitizeSubdomain } from './services/slug.js';
 import { ensureInitialCohort } from './services/cohortService.js';
-import { hashPassword, isHashed } from './services/password.js';
+import crypto from 'crypto';
+import { hashPassword, isHashed, verifyPassword } from './services/password.js';
+import { encryptPassword } from './services/passwordVault.js';
 
 const MONGO_URI = process.env.DATABASE_URL || 'mongodb://localhost:27017/stream-conf';
 
 export async function connectDB() {
   try {
     await mongoose.connect(MONGO_URI);
-    console.log(`[Database] Connected to MongoDB at: ${MONGO_URI}`);
+    // Never print the credentials that may be embedded in the connection string.
+    console.log(`[Database] Connected to MongoDB at: ${MONGO_URI.replace(/\/\/[^@/]*@/, '//***@')}`);
     await hashLegacyPasswords();
     await seedUsers();
     await migrateEventDates();
@@ -167,11 +170,13 @@ async function migrateCourseCohorts() {
 // One-time conversion: replace any plain-text password with a hash. Safe to run on every start.
 async function hashLegacyPasswords() {
   try {
-    const users = await User.find({}).select('_id password').lean();
+    const users = await User.find({}).select('_id password role').lean();
     let converted = 0;
     for (const u of users) {
       if (typeof u.password === 'string' && u.password && !isHashed(u.password)) {
-        await User.updateOne({ _id: u._id }, { $set: { password: await hashPassword(u.password) } });
+        const upgrade = { password: await hashPassword(u.password) };
+        if (u.role === 'mentor') upgrade.passwordCipher = encryptPassword(u.password);
+        await User.updateOne({ _id: u._id }, { $set: upgrade });
         converted += 1;
       }
     }
@@ -181,31 +186,70 @@ async function hashLegacyPasswords() {
   }
 }
 
+// Passwords that shipped as defaults in earlier versions and must never stay in use.
+const KNOWN_DEFAULT_PASSWORDS = ['admin123', 'mentor123'];
+
 // Seeding logic
 async function seedUsers() {
   try {
-    const adminExists = await User.findOne({ username: 'admin' });
-    if (!adminExists) {
+    // First run only: when the database has no administrator at all, create one. The password is
+    // never a well-known default: it comes from ADMIN_INITIAL_PASSWORD or is generated randomly,
+    // and the account is flagged so the person must choose their own at first sign-in.
+    const adminCount = await User.countDocuments({ role: 'admin' });
+    if (adminCount === 0) {
+      const configured = process.env.ADMIN_INITIAL_PASSWORD;
+      const usable = typeof configured === 'string' && configured.length >= 8;
+      const password = usable ? configured : crypto.randomBytes(12).toString('base64url');
       await User.create({
         username: 'admin',
-        password: 'admin123',
+        password,
         email: process.env.ADMIN_EMAIL || 'admin@streamconferences.com',
-        role: 'admin'
+        role: 'admin',
+        isTempPassword: true
       });
-      console.log('[Database] Seeded default admin: admin / admin123');
+      if (usable) {
+        console.log('[Database] Created the first administrator "admin" with the password from ADMIN_INITIAL_PASSWORD. It must be changed at first sign-in.');
+      } else {
+        console.log(`[Database] Created the first administrator "admin". One-time password: ${password} (shown only now; it must be changed at first sign-in).`);
+      }
     }
 
-    const mentorExists = await User.findOne({ username: 'mentor' });
-    if (!mentorExists) {
-      await User.create({
-        username: 'mentor',
-        password: 'mentor123',
-        email: process.env.EMAIL_USER || 'mentor@streamconferences.com',
-        role: 'mentor'
-      });
-      console.log('[Database] Seeded default mentor: mentor / mentor123');
+    // Demo mentor account: only when explicitly requested (local development).
+    if (process.env.SEED_DEMO_USERS === 'true') {
+      const mentorExists = await User.findOne({ username: 'mentor' });
+      if (!mentorExists) {
+        await User.create({
+          username: 'mentor',
+          password: 'mentor123',
+          email: process.env.EMAIL_USER || 'mentor@streamconferences.com',
+          role: 'mentor',
+          isTempPassword: true
+        });
+        console.log('[Database] Seeded demo mentor (SEED_DEMO_USERS=true).');
+      }
     }
+
+    await flagDefaultPasswords();
   } catch (err) {
     console.error('[Database] User seeding failed:', err);
+  }
+}
+
+// Any account still using one of the old well-known default passwords is forced to pick a new
+// one at its next sign-in (the admin console already enforces this for isTempPassword accounts).
+async function flagDefaultPasswords() {
+  try {
+    const users = await User.find({ isTempPassword: { $ne: true } }).select('_id username password').limit(500).lean();
+    for (const u of users) {
+      for (const candidate of KNOWN_DEFAULT_PASSWORDS) {
+        if ((await verifyPassword(candidate, u.password)).valid) {
+          await User.updateOne({ _id: u._id }, { $set: { isTempPassword: true } });
+          console.warn(`[Security] "${u.username}" still uses a well-known default password; a change will be required at next sign-in.`);
+          break;
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[Database] default-password check failed:', err);
   }
 }

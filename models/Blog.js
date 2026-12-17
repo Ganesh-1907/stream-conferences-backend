@@ -12,11 +12,10 @@ const blogSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
-blogSchema.pre('save', async function (next) {
+blogSchema.pre('save', async function () {
   if (!this.eventId) {
     this.eventId = await nextEventId(this.constructor, 'SCB');
   }
-  next();
 });
 
 export const Blog = mongoose.models.Blog || mongoose.model('Blog', blogSchema);

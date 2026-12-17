@@ -2,23 +2,33 @@ import { MentorProfile } from '../models/MentorProfile.js';
 import { User } from '../models/User.js';
 import { getUserContext } from '../middleware/auth.js';
 import { sendMail } from '../services/mail.js';
+import { decryptPassword } from '../services/passwordVault.js';
 
 // Public endpoint for the user website: returns only mentors with a profile.
 export async function listMentors(req, res) {
   try {
+    // Phone numbers are for the team only; the public website never needs them.
+    // Mentor passwords are for signed-in administrators only.
+    const { role } = getUserContext(req);
+    const isTeam = role === 'admin' || role === 'mentor';
+    const isAdmin = role === 'admin';
+
     const [profiles, mentorUsers] = await Promise.all([
       MentorProfile.find().sort({ fullName: 1 }),
-      User.find({ role: 'mentor' }).select('username email isActive').lean()
+      User.find({ role: 'mentor' }).select(isAdmin ? 'username email isActive +passwordCipher' : 'username email isActive').lean()
     ]);
-    
+
     const userMap = new Map(mentorUsers.map(u => [u.username, u]));
     const profileUsernames = new Set(profiles.map(p => p.username));
 
     const result = profiles.map(profile => {
       const u = userMap.get(profile.username) || {};
+      const data = profile.toJSON();
+      if (!isTeam) delete data.phone;
       return {
-        ...profile.toJSON(),
+        ...data,
         isActive: u.isActive !== false,
+        ...(isAdmin ? { password: decryptPassword(u.passwordCipher) } : {}),
       };
     });
 
@@ -31,6 +41,7 @@ export async function listMentors(req, res) {
           fullName: u.username,
           email: u.email || u.username,
           isActive: u.isActive !== false,
+          ...(isAdmin ? { password: decryptPassword(u.passwordCipher) } : {}),
           title: '',
           bio: '',
           avatar: '',
@@ -54,7 +65,10 @@ export async function getMentorByUsername(req, res) {
     if (!profile) {
       return res.status(404).json({ error: 'Mentor profile not found' });
     }
-    res.json(profile);
+    const { role } = getUserContext(req);
+    const data = profile.toJSON();
+    if (role !== 'admin' && role !== 'mentor') delete data.phone;
+    res.json(data);
   } catch (error) {
     console.error('Get mentor error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -109,7 +123,7 @@ export async function upsertMyProfile(req, res) {
     let profile = await MentorProfile.findOneAndUpdate(
       { $or: [{ username }, { email: username }] },
       { $set: updates },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
     res.json(profile);
   } catch (error) {
@@ -139,10 +153,10 @@ export async function adminUpdateMentor(req, res) {
 
   try {
     const targetUsername = username;
-    const user = await User.findOne({ 
+    const user = await User.findOne({
       $or: [{ username: targetUsername }, { email: targetUsername }],
       role: 'mentor'
-    });
+    }).select('+passwordCipher');
 
     const finalFullName = fullName || (firstName || lastName ? `${firstName || ''} ${lastName || ''}`.trim() : '');
     const finalEmail = email || newUsername;
@@ -237,7 +251,8 @@ export async function adminUpdateMentor(req, res) {
       message: 'Mentor updated successfully! Updated credentials email sent.',
       mentor: {
         ...profile.toJSON(),
-        isActive: user ? user.isActive !== false : true
+        isActive: user ? user.isActive !== false : true,
+        password: user ? decryptPassword(user.passwordCipher) : ''
       }
     });
   } catch (error) {

@@ -1,5 +1,6 @@
 import { User } from '../models/User.js';
 import { MentorProfile } from '../models/MentorProfile.js';
+import { getUserContext } from '../middleware/auth.js';
 
 // Public endpoint for the user website: returns every user (admin + mentor)
 // joined with their mentor profile so the frontend can split speakers from
@@ -9,6 +10,9 @@ export async function listPeople(req, res) {
     const users = await User.find().sort({ role: 1, username: 1 });
     const profiles = await MentorProfile.find();
     const profileByUsername = new Map(profiles.map((p) => [p.username, p]));
+    // Phone numbers are for the team only; the public website never shows them.
+    const { role } = getUserContext(req);
+    const isTeam = role === 'admin' || role === 'mentor';
 
     const people = users.map((u) => {
       const p = profileByUsername.get(u.username);
@@ -20,7 +24,7 @@ export async function listPeople(req, res) {
         bio: p?.bio || '',
         avatar: p?.avatar || '',
         email: p?.email || '',
-        phone: p?.phone || '',
+        phone: isTeam ? (p?.phone || '') : '',
         location: p?.location || '',
         linkedin: p?.linkedin || '',
         website: p?.website || '',

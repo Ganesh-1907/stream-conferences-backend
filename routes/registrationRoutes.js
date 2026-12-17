@@ -5,11 +5,12 @@ import {
   resolveRegistrationLink
 } from '../controllers/registrationController.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { publicFormLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 
 router.get('/', requireAdmin, listRegistrations);
 router.get('/link/:slug', resolveRegistrationLink);
-router.post('/register', registerParticipant);
+router.post('/register', publicFormLimiter, registerParticipant);
 
 export default router;

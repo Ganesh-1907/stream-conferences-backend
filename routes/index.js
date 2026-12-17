@@ -30,18 +30,15 @@ import { Order } from '../models/Order.js';
 import { CourseCohort } from '../models/CourseCohort.js';
 import { Venue } from '../models/Venue.js';
 import { User } from '../models/User.js';
+import { getUserContext, requireUser } from '../middleware/auth.js';
 
 const router = Router();
-
-function getUserContext(req) {
-  return { role: req.headers['x-user-role'] || 'guest', username: req.headers['x-user-name'] || '' };
-}
 
 router.get('/', (req, res) => {
   res.json({ message: 'Stream Conferences API', version: '1.0.0' });
 });
 
-router.get('/stats', async (req, res) => {
+router.get('/stats', requireUser, async (req, res) => {
   try {
     const { role, username } = getUserContext(req);
     const now = new Date();

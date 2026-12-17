@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { mockPaymentsAllowed, PaymentConfigError } from './razorpay.js';
 
 const SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 const PUBLISHABLE_KEY = process.env.STRIPE_PUBLISHABLE_KEY;
@@ -24,6 +25,9 @@ export function createStripePaymentIntent({
   metadata = {}
 }) {
   if (!stripe) {
+    if (!mockPaymentsAllowed) {
+      return Promise.reject(new PaymentConfigError('Online payment with Stripe is not available right now.'));
+    }
     const mockId = `pi_mock_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
     return Promise.resolve({
       id: mockId,
@@ -73,9 +77,9 @@ export function createStripePaymentIntent({
  * Server-side verification: the PaymentIntent is re-read from Stripe so a
  * client can never mark its own order as paid.
  */
-export async function verifyStripePayment({ orderId, paymentIntentId, expectedAmount }) {
+export async function verifyStripePayment({ orderId, paymentIntentId, expectedAmount, expectedCurrency }) {
   if (!stripe) {
-    const ok = Boolean(paymentIntentId && String(paymentIntentId).startsWith('pi_mock_'));
+    const ok = mockPaymentsAllowed && Boolean(paymentIntentId && String(paymentIntentId).startsWith('pi_mock_'));
     return { valid: ok, paymentId: paymentIntentId || null, reason: ok ? null : 'stripe_not_configured' };
   }
 
@@ -102,6 +106,9 @@ export async function verifyStripePayment({ orderId, paymentIntentId, expectedAm
     return { valid: false, paymentId: intent.id, reason: 'order_mismatch' };
   }
   if (expectedAmount && intent.amount !== expectedAmount) {
+    return { valid: false, paymentId: intent.id, reason: 'amount_mismatch' };
+  }
+  if (expectedCurrency && String(intent.currency).toLowerCase() !== String(expectedCurrency).toLowerCase()) {
     return { valid: false, paymentId: intent.id, reason: 'amount_mismatch' };
   }
   if (intent.status !== 'succeeded') {

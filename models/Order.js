@@ -28,6 +28,7 @@ const orderSchema = new mongoose.Schema({
   cohortId: { type: String },
   status: { type: String, enum: ['pending', 'paid', 'failed'], default: 'pending' },
   mode: { type: String, enum: ['razorpay', 'stripe', 'mock'], default: 'razorpay' },
+  paidAt: { type: Date },
   createdAt: { type: Date, default: Date.now }
 });
 

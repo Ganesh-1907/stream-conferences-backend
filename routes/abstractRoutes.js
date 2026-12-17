@@ -7,6 +7,7 @@ import {
   rejectAbstract
 } from '../controllers/abstractController.js';
 import { requireAdmin, requireUser } from '../middleware/auth.js';
+import { publicFormLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ const upload = multer({
 });
 
 router.get('/', requireAdmin, listAbstracts);
-router.post('/submit', (req, res, next) => {
+router.post('/submit', publicFormLimiter, (req, res, next) => {
   upload.single('abstractFile')(req, res, (err) => {
     if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
       return res.status(400).json({ error: 'Abstract file exceeds 5MB limit. Please compress to 5MB or less.' });

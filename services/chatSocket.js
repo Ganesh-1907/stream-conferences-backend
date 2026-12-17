@@ -1,6 +1,8 @@
 import { Server } from 'socket.io';
 import { ChatSession } from '../models/ChatSession.js';
 import { ChatMessage } from '../models/ChatMessage.js';
+import { resolveAccount } from '../middleware/auth.js';
+import { corsOrigin } from '../middleware/security.js';
 
 // Maps visitorId -> socket.id so replies can reach the right visitor
 const visitorSockets = new Map();
@@ -13,15 +15,42 @@ export function getIO() {
 export function initSocket(httpServer) {
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: corsOrigin,
       methods: ['GET', 'POST']
     }
   });
   ioInstance = io;
 
+  // Team members prove who they are with the signed token from login (socket auth). Anyone
+  // else, or anyone whose token is missing/invalid/expired, is a plain visitor: the old
+  // ?role=admin query string is ignored, so it can no longer be used to join the staff room.
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      if (typeof token === 'string' && token) {
+        const account = await resolveAccount(token);
+        if (account) socket.data.account = account;
+      }
+    } catch (err) {
+      console.error('[Socket] token check failed:', err.message);
+    }
+    next();
+  });
+
   io.on('connection', (socket) => {
-    const role = socket.handshake.query?.role || 'visitor';
-    const username = socket.handshake.query?.username || '';
+    const account = socket.data.account;
+    const role = account ? account.role : 'visitor';
+    const username = account ? account.username : '';
+
+    // At most 60 chat messages per minute per connection.
+    let windowStart = Date.now();
+    let sentInWindow = 0;
+    const withinRateLimit = () => {
+      const now = Date.now();
+      if (now - windowStart > 60_000) { windowStart = now; sentInWindow = 0; }
+      sentInWindow += 1;
+      return sentInWindow <= 60;
+    };
 
     // ---- VISITOR side ----
     if (role === 'visitor') {
@@ -115,7 +144,7 @@ export function initSocket(httpServer) {
 
       socket.on('visitor:message', async (payload) => {
         const { visitorId, text, visitorName, visitorEmail, visitorPhone, visitorCountry, conferenceId, eventId, conferenceTitle } = payload || {};
-        if (!visitorId || !text || !text.trim()) return;
+        if (!visitorId || typeof text !== 'string' || !text.trim() || !withinRateLimit()) return;
         try {
           const confId = conferenceId || null;
           const scope = confId ? 'conference' : 'main';
@@ -161,7 +190,7 @@ export function initSocket(httpServer) {
             sessionId: session._id,
             sender: 'visitor',
             senderName: session.visitorName || 'Visitor',
-            text: text.trim()
+            text: text.trim().slice(0, 2000)
           });
 
           session.lastMessageAt = new Date();

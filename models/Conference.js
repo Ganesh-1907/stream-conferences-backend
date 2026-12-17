@@ -188,11 +188,10 @@ const conferenceSchema = new mongoose.Schema({
 }, { toJSON: { virtuals: true }, toObject: { virtuals: true } });
 
 // Auto-generate C-prefix sequential eventId if not provided
-conferenceSchema.pre('save', async function (next) {
+conferenceSchema.pre('save', async function () {
   if (!this.eventId) {
     this.eventId = await nextEventId(this.constructor, 'SCC');
   }
-  next();
 });
 
 // Auto-compute status (upcoming / past) from the actual event date

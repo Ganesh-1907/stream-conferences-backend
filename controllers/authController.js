@@ -2,37 +2,76 @@ import crypto from 'crypto';
 import { User } from '../models/User.js';
 import { sendMail } from '../services/mail.js';
 import { MentorProfile } from '../models/MentorProfile.js';
-import { getUserContext } from '../middleware/auth.js';
+import { getUserContext, invalidateAuthCache } from '../middleware/auth.js';
 import { verifyPassword, hashPassword } from '../services/password.js';
+import { encryptPassword } from '../services/passwordVault.js';
+import { signToken, tokenExpiresAt } from '../services/authTokens.js';
+import { esc, maskContact, isEmail } from '../services/html.js';
 
 const ADMIN_BASE = process.env.ADMIN_BASE || 'http://localhost:5175';
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_VALID_MS = 60 * 60 * 1000; // 1 hour
 
 // Request-body values must be plain non-empty strings. Objects/arrays (e.g. {"$ne": null}) would
 // otherwise be passed into Mongo queries as operators and match accounts the caller knows nothing about.
 const isText = (value) => typeof value === 'string' && value.length > 0;
 
+const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
+
+function sameHash(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// A throw-away hash so a sign-in for an unknown user takes as long as one for a real user
+// (otherwise response time would reveal which usernames exist).
+const dummyHashPromise = hashPassword(crypto.randomBytes(16).toString('hex'));
+
+/**
+ * Checks a 6-digit reset code. A wrong guess is counted; after MAX_OTP_ATTEMPTS wrong guesses
+ * the code is dead and a new one must be requested, so it cannot be brute-forced.
+ */
+async function otpMatches(user, otp) {
+  if (!user || !user.resetOtp || !user.resetOtpExpiry || user.resetOtpExpiry.getTime() < Date.now()) return false;
+  if ((user.resetOtpAttempts || 0) >= MAX_OTP_ATTEMPTS) return false;
+  if (sameHash(hashOtp(otp), user.resetOtp)) return true;
+  await User.updateOne({ _id: user._id }, { $inc: { resetOtpAttempts: 1 } });
+  return false;
+}
+
 export async function login(req, res) {
-  const { username, password } = req.body;
+  const { username, password } = req.body || {};
   try {
+    if (!isText(username) || !isText(password)) {
+      return res.status(401).json({ error: 'Invalid username or password' });
+    }
     const user = await User.findOne({
       $or: [
         { username: username },
         { email: username }
       ]
     });
-    const check = user ? await verifyPassword(password, user.password) : { valid: false };
+    const check = user
+      ? await verifyPassword(password, user.password)
+      : (await verifyPassword(password, await dummyHashPromise), { valid: false });
     if (!user || !check.valid) {
       return res.status(401).json({ error: 'Invalid username or password' });
     }
     if (check.needsUpgrade) {
       // Old plain-text password that just matched: replace it with a hash.
-      await User.updateOne({ _id: user._id }, { $set: { password: await hashPassword(password) } });
+      const upgrade = { password: await hashPassword(password) };
+      if (user.role === 'mentor') upgrade.passwordCipher = encryptPassword(password);
+      await User.updateOne({ _id: user._id }, { $set: upgrade });
     }
     if (user.isActive === false) {
       return res.status(403).json({ error: 'Your account has been deactivated. Please contact the administrator.' });
     }
+    const token = signToken(user);
     res.json({
       success: true,
+      token,
+      expiresAt: tokenExpiresAt(token),
       user: {
         id: user._id,
         username: user.username,
@@ -48,12 +87,18 @@ export async function login(req, res) {
 }
 
 export async function forgotPassword(req, res) {
-  const { username, email } = req.body;
+  const { username, email } = req.body || {};
   const identifier = username || email;
   try {
     if (!isText(identifier)) {
       return res.status(400).json({ error: 'Username or email address is required' });
     }
+
+    const genericReply = {
+      success: true,
+      message: 'If the account exists, a password reset email has been dispatched.',
+      email: maskContact(identifier)
+    };
 
     const user = await User.findOne({
       $or: [
@@ -63,10 +108,7 @@ export async function forgotPassword(req, res) {
     });
 
     if (!user) {
-      return res.json({
-        success: true,
-        message: 'If the account exists, a password reset email has been dispatched.'
-      });
+      return res.json(genericReply);
     }
 
     if (user.isActive === false) {
@@ -76,13 +118,14 @@ export async function forgotPassword(req, res) {
     }
 
     const token = crypto.randomBytes(32).toString('hex');
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiry = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const expiry = new Date(Date.now() + OTP_VALID_MS);
 
     user.resetToken = token;
     user.resetTokenExpiry = expiry;
-    user.resetOtp = otp;
+    user.resetOtp = hashOtp(otp); // only a hash is stored
     user.resetOtpExpiry = expiry;
+    user.resetOtpAttempts = 0;
     await user.save();
 
     const resetUrl = `${ADMIN_BASE}/reset-password?token=${token}`;
@@ -94,9 +137,9 @@ export async function forgotPassword(req, res) {
       html: `
         <div style="font-family: 'Times New Roman', Times, serif; max-width: 520px; margin: 0 auto; line-height: 1.6; color: #333333;">
           <h2 style="color: #0e7490;">Reset Your Password</h2>
-          <p>Hi ${user.username},</p>
+          <p>Hi ${esc(user.username)},</p>
           <p>We received a request to reset your password for the Stream Conferences Portal.</p>
-          
+
           <div style="background: #f0fdfa; border: 1px solid #99f6e4; padding: 18px; border-radius: 10px; margin: 24px 0; text-align: center;">
             <p style="margin: 0 0 6px 0; font-size: 13px; color: #0f766e; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;">Your 6-Digit OTP Code</p>
             <p style="font-size: 32px; font-weight: 900; letter-spacing: 6px; color: #0f766e; margin: 0; font-family: 'Times New Roman', Times, serif;">${otp}</p>
@@ -105,7 +148,7 @@ export async function forgotPassword(req, res) {
 
           <p style="margin-top: 20px;">Alternatively, you can click the button below to directly reset your password in your web browser:</p>
           <p style="margin: 24px 0; text-align: center;">
-            <a href="${resetUrl}" style="background: #0e7490; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password Directly</a>
+            <a href="${esc(resetUrl)}" style="background: #0e7490; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">Reset Password Directly</a>
           </p>
           <p style="color: #666; font-size: 13px;">If you did not request this password reset, please ignore this email.</p>
         </div>
@@ -113,12 +156,13 @@ export async function forgotPassword(req, res) {
       text: `Hi ${user.username},\n\nYour 6-Digit OTP for password reset is: ${otp}\n\nAlternatively, reset your password here: ${resetUrl}\n\nThis OTP and link expire in 1 hour.`
     });
 
-    console.log(`[Auth] Password reset initiated for ${user.username} (OTP: ${otp}) - Email sent: ${mailRes.sent}`);
+    // Never log the code itself.
+    console.log(`[Auth] Password reset initiated for ${user.username} - Email sent: ${mailRes.sent}`);
 
     res.json({
       success: true,
-      message: `Password reset OTP and link have been dispatched to ${recipient}.`,
-      email: recipient
+      message: 'If the account exists, a password reset email has been dispatched.',
+      email: maskContact(recipient)
     });
   } catch (error) {
     console.error('Forgot password error:', error);
@@ -127,7 +171,7 @@ export async function forgotPassword(req, res) {
 }
 
 export async function verifyOtp(req, res) {
-  const { username, email, otp } = req.body;
+  const { username, email, otp } = req.body || {};
   const identifier = username || email;
   try {
     if (!isText(identifier) || !(isText(otp) || typeof otp === 'number')) {
@@ -135,11 +179,10 @@ export async function verifyOtp(req, res) {
     }
 
     const user = await User.findOne({
-      $or: [{ username: identifier }, { email: identifier }],
-      resetOtp: otp.toString().trim()
+      $or: [{ username: identifier }, { email: identifier }]
     });
 
-    if (!user || !user.resetOtpExpiry || user.resetOtpExpiry.getTime() < Date.now()) {
+    if (!(await otpMatches(user, otp))) {
       return res.status(400).json({ error: 'Invalid or expired OTP code. Please check and try again.' });
     }
 
@@ -159,7 +202,7 @@ export async function verifyOtp(req, res) {
 }
 
 export async function resetPassword(req, res) {
-  const { token, otp, email, username, password } = req.body;
+  const { token, otp, email, username, password } = req.body || {};
   try {
     if (!isText(password)) {
       return res.status(400).json({ error: 'New password is required' });
@@ -175,11 +218,8 @@ export async function resetPassword(req, res) {
       if (!isText(identifier)) {
         return res.status(400).json({ error: 'Username or email is required with OTP' });
       }
-      user = await User.findOne({
-        $or: [{ username: identifier }, { email: identifier }],
-        resetOtp: otp.toString().trim()
-      });
-      if (!user || !user.resetOtpExpiry || user.resetOtpExpiry.getTime() < Date.now()) {
+      user = await User.findOne({ $or: [{ username: identifier }, { email: identifier }] });
+      if (!(await otpMatches(user, otp))) {
         return res.status(400).json({ error: 'Invalid or expired OTP code' });
       }
     } else if (isText(token)) {
@@ -197,6 +237,7 @@ export async function resetPassword(req, res) {
     user.resetTokenExpiry = undefined;
     user.resetOtp = undefined;
     user.resetOtpExpiry = undefined;
+    user.resetOtpAttempts = 0;
     user.isTempPassword = false;
     await user.save();
 
@@ -211,13 +252,16 @@ export async function resetPassword(req, res) {
 }
 
 export async function registerMentor(req, res) {
-  const { email, firstName, lastName } = req.body;
+  const { email, firstName, lastName } = req.body || {};
   try {
-    if (!email || !firstName || !lastName) {
+    if (!isText(email) || !isText(firstName) || !isText(lastName)) {
       return res.status(400).json({ error: 'First name, last name and email are required' });
     }
+    if (!isEmail(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
     // Check if user already exists
-    const existingUser = await User.findOne({ 
+    const existingUser = await User.findOne({
       $or: [
         { username: email },
         { email: email }
@@ -227,8 +271,8 @@ export async function registerMentor(req, res) {
       return res.status(400).json({ error: 'A user with this email already exists' });
     }
 
-    // Generate random password
-    const generatedPassword = Math.random().toString(36).slice(-8);
+    // Generate a random temporary password (cryptographically secure)
+    const generatedPassword = crypto.randomBytes(9).toString('base64url');
 
     // Create User
     const newUser = new User({
@@ -256,15 +300,15 @@ export async function registerMentor(req, res) {
       html: `
         <div style="font-family: 'Times New Roman', Times, serif; max-width: 520px; margin: 0 auto; line-height: 1.6;">
           <h2 style="color: #0e7490;">Welcome to Stream Conferences</h2>
-          <p>Hi ${firstName} ${lastName},</p>
+          <p>Hi ${esc(firstName)} ${esc(lastName)},</p>
           <p>You have been registered as a Mentor on Stream Conferences. Here are your temporary login credentials:</p>
           <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 20px 0; font-family: 'Times New Roman', Times, serif; color: #1f2937;">
-            <p style="margin: 4px 0;"><strong>Username / Email:</strong> ${email}</p>
-            <p style="margin: 4px 0;"><strong>Temporary Password:</strong> ${generatedPassword}</p>
+            <p style="margin: 4px 0;"><strong>Username / Email:</strong> ${esc(email)}</p>
+            <p style="margin: 4px 0;"><strong>Temporary Password:</strong> ${esc(generatedPassword)}</p>
           </div>
           <p>Please log in to the admin console using the link below, update your password, and set up your profile.</p>
           <p style="margin: 28px 0;">
-            <a href="${adminLink}" style="background: #0e7490; color: #ffffff; text-decoration: none; padding: 12px 22px; border-radius: 6px; font-weight: bold; display: inline-block;">Go to Admin Panel</a>
+            <a href="${esc(adminLink)}" style="background: #0e7490; color: #ffffff; text-decoration: none; padding: 12px 22px; border-radius: 6px; font-weight: bold; display: inline-block;">Go to Admin Panel</a>
           </p>
           <p style="color: #666; font-size: 13px;">If you did not request this, please contact support.</p>
         </div>
@@ -281,15 +325,15 @@ export async function registerMentor(req, res) {
 
 export async function changePassword(req, res) {
   const { username } = getUserContext(req);
-  const { newPassword, currentPassword } = req.body;
+  const { newPassword, currentPassword } = req.body || {};
   try {
     if (!username) {
-      return res.status(401).json({ error: 'Unauthorized: username context missing in headers' });
+      return res.status(401).json({ error: 'Unauthorized: please sign in' });
     }
-    if (!currentPassword) {
+    if (!isText(currentPassword)) {
       return res.status(400).json({ error: 'Current password is required' });
     }
-    if (!newPassword || newPassword.length < 6) {
+    if (!isText(newPassword) || newPassword.length < 6) {
       return res.status(400).json({ error: 'Password must be at least 6 characters long' });
     }
     const user = await User.findOne({ username });
@@ -390,8 +434,10 @@ export async function toggleMentorStatus(req, res) {
     const currentStatus = user.isActive !== false;
     user.isActive = !currentStatus;
     await user.save();
-    res.json({ 
-      success: true, 
+    // A deactivated mentor loses API access immediately, not when the auth cache next expires.
+    invalidateAuthCache(user.username);
+    res.json({
+      success: true,
       message: `Mentor ${user.isActive ? 'activated' : 'deactivated'} successfully`,
       isActive: user.isActive
     });

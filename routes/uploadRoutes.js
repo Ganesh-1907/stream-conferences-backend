@@ -5,6 +5,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { requireUser } from '../middleware/auth.js';
 import { r2Enabled, uploadToR2, r2Status } from '../services/r2.js';
+import { validateUpload } from '../services/fileTypes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -19,21 +20,6 @@ const upload = multer({
 });
 
 const router = Router();
-
-function fileExtension(mimetype, originalname) {
-  if (originalname && originalname.includes('.')) {
-    const ext = originalname.split('.').pop();
-    if (ext && ext.length <= 5 && /^[a-zA-Z0-9]+$/.test(ext)) return `.${ext.toLowerCase()}`;
-  }
-  const map = {
-    'image/png': '.png',
-    'image/jpeg': '.jpg',
-    'image/webp': '.webp',
-    'image/gif': '.gif',
-    'application/pdf': '.pdf'
-  };
-  return map[mimetype] || '';
-}
 
 // Upload a single file. When R2 is configured the file is stored in Cloudflare R2
 // and served via GET /api/files/:key. Otherwise it falls back to local disk.
@@ -53,11 +39,18 @@ router.post(['/', '/upload'], requireUser, (req, res, next) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const ext = fileExtension(req.file.mimetype, req.file.originalname);
-    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
+    // Only images, PDFs and Office documents; the stored type comes from the extension allow-list,
+    // never from what the uploader claims.
+    let info;
+    try {
+      info = validateUpload(req.file);
+    } catch (validationError) {
+      return res.status(400).json({ error: validationError.message });
+    }
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${info.ext}`;
 
     if (r2Enabled) {
-      await uploadToR2(key, req.file.buffer, req.file.mimetype);
+      await uploadToR2(key, req.file.buffer, info.contentType);
       return res.status(201).json({ url: `/api/files/${key}`, storage: 'r2', key });
     }
 
@@ -71,7 +64,7 @@ router.post(['/', '/upload'], requireUser, (req, res, next) => {
 });
 
 // Storage status (helpful for verifying R2 integration)
-router.get('/status', (req, res) => {
+router.get('/status', requireUser, (req, res) => {
   res.json(r2Status());
 });
 

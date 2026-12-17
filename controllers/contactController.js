@@ -41,7 +41,7 @@ export async function updateContactStatus(req, res) {
     const item = await Contact.findByIdAndUpdate(
       id,
       { status, closedAt: status === 'closed' ? new Date() : null },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!item) return res.status(404).json({ error: 'Contact not found' });
     res.json(item);

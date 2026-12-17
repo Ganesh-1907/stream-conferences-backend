@@ -7,25 +7,14 @@ import { sendMail } from '../services/mail.js';
 import { resolveEventByRef } from '../services/eventResolver.js';
 import { registrationLink } from '../services/eventLink.js';
 import { emailTemplate } from '../services/emailTemplates.js';
+import { validateUpload } from '../services/fileTypes.js';
+import { esc, isEmail } from '../services/html.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
-
-function fileExtension(mimetype, originalname) {
-  if (originalname && originalname.includes('.')) {
-    const ext = originalname.split('.').pop();
-    if (ext && ext.length <= 5 && /^[a-zA-Z0-9]+$/.test(ext)) return `.${ext.toLowerCase()}`;
-  }
-  const map = {
-    'application/pdf': '.pdf',
-    'application/msword': '.doc',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx'
-  };
-  return map[mimetype] || '.pdf';
-}
 
 async function resolveEvent(eventId, eventType, eventSlug) {
   if (eventId) {
@@ -63,19 +52,27 @@ export async function submitAbstract(req, res) {
     if (!finalFullName || !email) {
       return res.status(400).json({ error: 'Missing required abstract fields' });
     }
+    if (!isEmail(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
     if (!req.file) {
       return res.status(400).json({ error: 'Abstract PDF file is required' });
+    }
+    let uploadInfo;
+    try {
+      uploadInfo = validateUpload(req.file, ['.pdf', '.doc', '.docx']);
+    } catch (validationError) {
+      return res.status(400).json({ error: validationError.message });
     }
 
     const event = await resolveEvent(eventId, eventType, eventSlug);
     const fullEvent = await fetchFullEvent(event?.eventId, event?.eventType);
 
-    const ext = fileExtension(req.file.mimetype, req.file.originalname);
-    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${uploadInfo.ext}`;
     let abstractFile;
 
     if (r2Enabled) {
-      await uploadToR2(key, req.file.buffer, req.file.mimetype);
+      await uploadToR2(key, req.file.buffer, uploadInfo.contentType);
       abstractFile = `/api/files/${key}`;
     } else {
       if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -116,8 +113,8 @@ export async function submitAbstract(req, res) {
         event: fullEvent,
         preheader: `Your abstract for ${event?.eventTitle || 'the event'} has been received.`,
         body: `
-          <p>Hi ${fullName},</p>
-          <p>We have received your abstract for <strong>${event?.eventTitle || 'the event'}</strong>.</p>
+          <p>Hi ${esc(finalFullName)},</p>
+          <p>We have received your abstract for <strong>${esc(event?.eventTitle || 'the event')}</strong>.</p>
           <p>Your submission is now under review by our Scientific Advisory Board. You will receive a separate decision notification by email within 5 to 7 business days.</p>
           ${link ? `<p style="margin:24px 0;"><a href="${link}" style="display:inline-block; background:#0e7490; color:#ffffff; text-decoration:none; padding:12px 24px; border-radius:6px; font-weight:bold;">Complete Your Registration</a></p>` : ''}
           <p style="color:#64748b; font-size:13px;">Please keep this email for your records.</p>
@@ -182,11 +179,11 @@ export async function approveAbstract(req, res) {
       to: abstract.email,
       subject: `Your abstract has been approved — ${eventLabel}`,
       html: emailTemplate({
-        heading: `Congratulations, ${name}`,
+        heading: `Congratulations, ${esc(name)}`,
         event,
         preheader: `Your abstract for ${eventLabel} has been approved.`,
         body: `
-          <p>Your abstract for <strong>${eventLabel}</strong> has been approved by our Scientific Advisory Board.</p>
+          <p>Your abstract for <strong>${esc(eventLabel)}</strong> has been approved by our Scientific Advisory Board.</p>
           ${link
             ? `<p style="margin:28px 0;"><a href="${link}" style="display:inline-block; background:#0e7490; color:#ffffff; text-decoration:none; padding:12px 24px; border-radius:6px; font-weight:bold;">Complete Your Registration</a></p>`
             : `<p>Please complete your registration to confirm your participation.</p>`}
@@ -231,9 +228,9 @@ export async function rejectAbstract(req, res) {
         event,
         preheader: `Your abstract for ${eventLabel} was not accepted.`,
         body: `
-          <p>Hi ${name},</p>
-          <p>Thank you for submitting your abstract for <strong>${eventLabel}</strong>. After careful review, we were unable to accept this submission at this time.</p>
-          ${reason ? `<p><strong>Review note:</strong> ${reason}</p>` : ''}
+          <p>Hi ${esc(name)},</p>
+          <p>Thank you for submitting your abstract for <strong>${esc(eventLabel)}</strong>. After careful review, we were unable to accept this submission at this time.</p>
+          ${reason ? `<p><strong>Review note:</strong> ${esc(reason)}</p>` : ''}
           <p style="color:#64748b; font-size:13px;">We appreciate your interest and hope you will consider submitting to future events.</p>
         `,
         footerText: `Thank you for your interest in ${eventLabel}.`,

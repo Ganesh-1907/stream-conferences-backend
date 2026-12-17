@@ -3,6 +3,8 @@
  * All emails use the event's logoUrl for branding, not a generic logo.
  */
 
+import { esc } from './html.js';
+
 const ACCENT = '#0e7490';
 const BG = '#f8fafc';
 const TEXT = '#334155';
@@ -24,15 +26,15 @@ function formatDate(d) {
  * @param {string} [opts.footerText] - Custom footer text
  */
 export function emailTemplate({ heading, body, event, preheader, footerText }) {
-  const logoUrl = event?.logoUrl || '';
-  const eventTitle = event?.title || '';
+  const logoUrl = esc(event?.logoUrl || '');
+  const eventTitle = esc(event?.title || '');
   const startDate = formatDate(event?.startDate || event?.eventDate);
   const endDate = formatDate(event?.endDate);
-  const location = event?.location || event?.venueDetails?.name || '';
+  const location = esc(event?.location || event?.venueDetails?.name || '');
   const dateRange = startDate ? (endDate && endDate !== startDate ? `${startDate} – ${endDate}` : startDate) : '';
-  const contactEmail = event?.organizerContact?.email || '';
-  const contactPhone = event?.organizerContact?.phone || '';
-  const website = event?.organizerContact?.website || '';
+  const contactEmail = esc(event?.organizerContact?.email || '');
+  const contactPhone = esc(event?.organizerContact?.phone || '');
+  const website = esc(event?.organizerContact?.website || '');
 
   const logoHtml = logoUrl
     ? `<img src="${logoUrl}" alt="${eventTitle}" style="max-height:60px; max-width:200px; object-fit:contain; margin-bottom:16px;" />`
