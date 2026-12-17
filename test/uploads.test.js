@@ -152,6 +152,36 @@ describe('uploads and file serving', () => {
     assert.ok(listed.data.some((a) => a.email === 'author@test.dev'));
   });
 
+  test('the public abstract form accepts Word documents (.docx and .doc) as well as PDF', async () => {
+    const DOCX = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('word/document.xml synthetic docx body')]);
+    const DOC = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.from('synthetic doc body')]);
+    const cases = [
+      ['abstract.docx', DOCX, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', /\.docx$/],
+      ['abstract.doc', DOC, 'application/msword', /\.doc$/],
+    ];
+    for (const [filename, buffer, type, extPattern] of cases) {
+      const body = new FormData();
+      body.append('fullName', 'W. Author');
+      body.append('email', `word-${filename.split('.').pop()}@test.dev`);
+      body.append('institution', 'Test University');
+      body.append('country', 'India');
+      body.append('abstractFile', new Blob([buffer], { type }), filename);
+      const res = await srv.api('POST', '/api/abstracts/submit', { form: body });
+      assert.equal(res.status, 201, `${filename}: ${JSON.stringify(res.data)}`);
+      created.push(keyOf(res.data.abstractFile));
+      assert.match(res.data.abstractFile, extPattern);
+    }
+
+    // A type that is not a PDF or Word document still gets a clear message naming the allowed formats.
+    const bad = new FormData();
+    bad.append('fullName', 'X. Author');
+    bad.append('email', 'x-author@test.dev');
+    bad.append('abstractFile', new Blob([PNG], { type: 'image/png' }), 'abstract.png');
+    const refused = await srv.api('POST', '/api/abstracts/submit', { form: bad });
+    assert.equal(refused.status, 400);
+    assert.match(refused.data.error, /PDF, DOC or DOCX/);
+  });
+
   test('a multi-recipient e-mail field is refused (the mail server cannot be used as a spam relay)', async () => {
     const body = new FormData();
     body.append('fullName', 'Spammer');

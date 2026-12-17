@@ -60,7 +60,11 @@ export function validateUpload(file, allowedExts = null) {
     ext = MIME_TO_EXT[file.mimetype] || '';
   }
   if (!ext || !ALLOWED_TYPES[ext] || (allowedExts && !allowedExts.includes(ext))) {
-    throw new Error('This file type is not allowed. Please upload an image, PDF or Word document.');
+    throw new Error(
+      allowedExts
+        ? `This file type is not allowed. Please upload a ${allowedExts.map((e) => e.slice(1).toUpperCase()).join(', ').replace(/, ([^,]*)$/, ' or $1')} file.`
+        : 'This file type is not allowed. Please upload an image, PDF or Word document.'
+    );
   }
 
   if (NON_MARKUP.has(ext)) {

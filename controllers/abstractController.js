@@ -56,7 +56,7 @@ export async function submitAbstract(req, res) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
     if (!req.file) {
-      return res.status(400).json({ error: 'Abstract PDF file is required' });
+      return res.status(400).json({ error: 'Abstract file (PDF, DOC or DOCX) is required' });
     }
     let uploadInfo;
     try {
